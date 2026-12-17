@@ -1,60 +1,78 @@
-import pytest
 import sys
+import pytest
+
 from cnstats.__main__ import main
+
+M2_CID = '82130c6621a745cda3d64b090e733383'
+CPI_PROV_CID = 'b5e122302ad745358ba7415bd4a22c2f'
+CPI_PROV_IND = '02d75ee002764e2ea53f263e52109e8f'
+CPI_NATIONAL_CID = '5c7452825c7c4dcba391db5ca7f335c5'
+
 
 @pytest.mark.vcr
 def test_cli_simple_query(capsys, monkeypatch):
-    # 模拟命令行参数: cnstats A0D0101 202201
-    test_args = ['cn-stats', 'A0D0101', '202201']
-    monkeypatch.setattr(sys, 'argv', test_args)
-    
+    monkeypatch.setattr(sys, 'argv', ['cn-stats', M2_CID, '202601'])
     main()
-    
-    captured = capsys.readouterr()
-    # 验证输出包含表格边框
-    assert "+---" in captured.out
-    # 验证包含指标名称和代码
-    assert "货币和准货币(M2)供应量_期末值" in captured.out
-    assert "A0D0101" in captured.out
-    assert "202201" in captured.out
+    out = capsys.readouterr().out
+    assert '+---' in out
+    assert '货币' in out
+    assert '202601' in out
+
 
 @pytest.mark.vcr
 def test_cli_reg_query(capsys, monkeypatch):
-    # 模拟命令行参数: cnstats A010101 202312 --regcode 110000
-    # 验证是否自动推断为 6 列输出 (包含地区名称)
-    test_args = ['cn-stats', 'A010101', '202312', '--regcode', '110000']
-    monkeypatch.setattr(sys, 'argv', test_args)
-    
+    monkeypatch.setattr(
+        sys,
+        'argv',
+        ['cn-stats', CPI_PROV_CID, '202601', '--regcode', '110000', '--indicator', CPI_PROV_IND],
+    )
     main()
-    
-    captured = capsys.readouterr()
-    assert "+---" in captured.out
-    assert "北京市" in captured.out
-    assert "地区名称" in captured.out
-    assert "地区代码" in captured.out
+    out = capsys.readouterr().out
+    assert '+---' in out
+    assert '北京市' in out
+    assert '地区名称' in out
+    assert '地区代码' in out
 
-@pytest.mark.vcr
+
 def test_cli_tree_query(capsys, monkeypatch):
-    # 模拟命令行参数: cnstats A0101 --tree
-    test_args = ['cn-stats', 'A0101', '--tree']
-    monkeypatch.setattr(sys, 'argv', test_args)
-    
+    monkeypatch.setattr(
+        'cnstats.zbcode.query_tree',
+        lambda pid='', dbcode='hgyd': [
+            {'_id': '3c9c459384c74f578f3541b2198aac70', 'name': '价格指数', 'isLeaf': False},
+            {'_id': '4fb2f4d836a24c1a824a26e2b04b7009', 'name': '金融', 'isLeaf': False},
+        ],
+    )
+    monkeypatch.setattr(sys, 'argv', ['cn-stats', '--tree'])
     main()
-    
-    captured = capsys.readouterr()
-    # 验证输出了指标树结构 (不应带表格边框)
-    assert "+---" not in captured.out
-    assert "A010101" in captured.out
-    assert "居民消费价格分类指数" in captured.out
+    out = capsys.readouterr().out
+    assert '+---' not in out
+    assert '价格指数' in out
+    assert '[目录]' in out
 
-@pytest.mark.vcr
-def test_cli_list_regcode(capsys, monkeypatch):
-    # 模拟命令行参数: cnstats --list-regcode
-    test_args = ['cn-stats', '--list-regcode']
-    monkeypatch.setattr(sys, 'argv', test_args)
-    
+
+def test_cli_indicators_query(capsys, monkeypatch):
+    monkeypatch.setattr(
+        'cnstats.zbcode.query_indicators',
+        lambda cid, name='': [
+            {
+                '_id': '53180dfb9c14411ba4b762307c85920c',
+                'i_showname': '居民消费价格指数 (上年同月=100)',
+                'du_name': '%',
+                'catalogid': cid,
+            }
+        ],
+    )
+    monkeypatch.setattr(sys, 'argv', ['cn-stats', '--indicators', CPI_NATIONAL_CID])
     main()
-    
-    captured = capsys.readouterr()
-    assert "110000 北京市" in captured.out
-    assert "310000 上海市" in captured.out
+    out = capsys.readouterr().out
+    assert '+---' in out
+    assert '居民消费价格指数' in out
+    assert '53180dfb9c14411ba4b762307c85920c' in out
+
+
+def test_cli_list_regcode(capsys, monkeypatch):
+    monkeypatch.setattr(sys, 'argv', ['cn-stats', '--list-regcode'])
+    main()
+    out = capsys.readouterr().out
+    assert '110000 北京市' in out
+    assert '310000 上海市' in out

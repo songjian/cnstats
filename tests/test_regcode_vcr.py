@@ -1,30 +1,30 @@
-import pytest
-from cnstats.regcode import get_reg
+from cnstats.regcode import get_reg, normalize_regcode
 
-@pytest.mark.vcr
+
 def test_get_reg_provinces():
-    # 测试获取默认分省代码 (fsyd / fsnd)
     provinces = get_reg()
     assert isinstance(provinces, list)
-    assert len(provinces) > 30  # 中国有 30+ 个省级行政区
-    
-    # 验证数据结构
-    first = provinces[0]
-    assert "code" in first
-    assert "name" in first
-    # 验证具体数据 (如 北京 110000)
+    assert len(provinces) == 31
     beijing = next((p for p in provinces if p['code'] == '110000'), None)
     assert beijing is not None
-    assert "北京" in beijing['name']
+    assert beijing['name'] == '北京市'
+    assert beijing['full_code'] == '110000000000'
 
-@pytest.mark.vcr
+
 def test_get_reg_cities():
-    # 测试获取主要城市代码 (csnd/csyd)
     cities = get_reg(dbcode='csnd')
     assert isinstance(cities, list)
-    assert len(cities) >= 35  # 统计局 36 个城市分类
-    
-    # 验证青岛代码 370200
+    assert len(cities) == 36
     qingdao = next((c for c in cities if c['code'] == '370200'), None)
     assert qingdao is not None
-    assert "青岛" in qingdao['name']
+    assert qingdao['name'] == '青岛'
+    assert qingdao['full_code'] == '370200000000'
+
+
+def test_normalize_regcode():
+    assert normalize_regcode(None) == ('000000000000', '全国')
+    assert normalize_regcode('110000') == ('110000000000', '北京市')
+    assert normalize_regcode('110000000000') == ('110000000000', '北京市')
+    assert normalize_regcode('北京市') == ('110000000000', '北京市')
+    assert normalize_regcode('北京') == ('110000000000', '北京')
+    assert normalize_regcode('青岛') == ('370200000000', '青岛')

@@ -1,70 +1,160 @@
-from .common import easyquery
+import re
 import pandas as pd
 
-def stats(zbcode, datestr, regcode=None, dbcode='hgyd', as_df=False, h=None):
-    wds=[]
-    dfwds=[]
-    if zbcode:
-        dfwds.append({"wdcode":"zb","valuecode":zbcode})
+from .common import CNStatsError, get_db_info, query_es_data
+from .regcode import NATIONAL_CODE, normalize_regcode
 
-    if datestr:
-        dfwds.append({"wdcode":"sj","valuecode":datestr})
-    
-    if regcode:
-        wds.append({"wdcode":"reg","valuecode":regcode})
+_LEGACY_ZBCODE_RE = re.compile(r'^[A-Z][0-9A-Z]{2,10}$')
+_UUID_RE = re.compile(r'^[0-9a-fA-F]{32}$')
 
-    ret=easyquery(dbcode=dbcode, wds=wds, dfwds=dfwds, h=h)
-    if ret['returncode'] == 200:
-        data_dict = {}
-        for n in ret['returndata']['wdnodes']:
-            if n['wdcode'] == 'zb':
-                data_dict['zb'] = {}
-                for i in n['nodes']:
-                    data_dict['zb'][i['code']] = i['cname']
-            if n['wdcode'] == 'sj':
-                data_dict['sj'] = {}
-                for i in n['nodes']:
-                    data_dict['sj'][i['code']] = i['cname']
-            if n['wdcode'] == 'reg':
-                data_dict['reg'] = {}
-                for i in n['nodes']:
-                    data_dict['reg'][i['code']] = i['cname']
 
-        # 获取维度映射
-        wd_map = {}
-        for idx, node in enumerate(ret['returndata']['wdnodes']):
-            wd_map[node['wdcode']] = idx
+def _format_single_date(token, freq):
+    token = token.strip().upper()
+    if not token:
+        return ''
+    if token.endswith(('MM', 'SS', 'YY')):
+        return token
 
-        result = []
-        for n in ret['returndata']['datanodes']:
-            # 基础项：指标和时间
-            zb_code = n['wds'][wd_map['zb']]['valuecode']
-            sj_code = n['wds'][wd_map['sj']]['valuecode']
-            
-            # 指标名称
-            zb_name = data_dict['zb'].get(zb_code, zb_code)
-            
-            # 数值
-            data_val = n['data']['strdata']
-            
-            if 'reg' in wd_map:
-                reg_code = n['wds'][wd_map['reg']]['valuecode']
-                reg_name = data_dict['reg'].get(reg_code, reg_code)
-                # [指标名称, 指标代码, 地区名称, 地区代码, 查询日期, 数值]
-                result.append([zb_name, zb_code, reg_name, reg_code, sj_code, data_val])
+    if freq == 'M':
+        if re.fullmatch(r'\d{6}', token):
+            return f'{token}MM'
+        if re.fullmatch(r'\d{4}', token):
+            return f'{token}01MM-{token}12MM'
+    elif freq == 'Q':
+        m_q = re.fullmatch(r'(\d{4})[Q]?0?([1-4])', token)
+        if m_q:
+            return f'{m_q.group(1)}0{m_q.group(2)}SS'
+        m_letter = re.fullmatch(r'(\d{4})([A-D])', token)
+        if m_letter:
+            q_num = {'A': '1', 'B': '2', 'C': '3', 'D': '4'}[m_letter.group(2)]
+            return f'{m_letter.group(1)}0{q_num}SS'
+        if re.fullmatch(r'\d{4}', token):
+            return f'{token}01SS-{token}04SS'
+    elif freq == 'Y':
+        if re.fullmatch(r'\d{4}', token):
+            return f'{token}YY'
+
+    raise CNStatsError(
+        f'无法解析时间参数 "{token}"（当前数据库粒度: {freq}）。'
+        '示例：月度 202601 / 202601-202606 / 2026；季度 2025Q1 / 202501 / 2025；年度 2024 / 2020-2024。'
+    )
+
+
+def normalize_dates(datestr, freq='M'):
+    """将用户友好的日期字符串或列表转换为新版 API 的 dts 列表。"""
+    if datestr is None or datestr == '' or datestr == []:
+        return []
+
+    if isinstance(datestr, (list, tuple)):
+        raw_tokens = [str(item) for item in datestr]
+    else:
+        raw_tokens = [part.strip() for part in str(datestr).split(',') if part.strip()]
+
+    dts = []
+    for token in raw_tokens:
+        if '-' in token and not token.startswith('-'):
+            parts = [p.strip() for p in token.split('-', 1)]
+            start = _format_single_date(parts[0], freq)
+            end = _format_single_date(parts[1], freq)
+            # 若输入 2024-2025 且粒度为月度，取起点首月至终点末月
+            if '-' in start:
+                start = start.split('-', 1)[0]
+            if '-' in end:
+                end = end.split('-', 1)[1]
+            dts.append(f'{start}-{end}')
+        else:
+            dts.append(_format_single_date(token, freq))
+    return dts
+
+
+def _format_period_code(code):
+    if not code:
+        return ''
+    if code.endswith('MM'):
+        return code[:-2]
+    if code.endswith('YY'):
+        return code[:-2]
+    if code.endswith('SS') and len(code) == 8:
+        return f'{code[:4]}Q{int(code[4:6])}'
+    return code
+
+
+def stats(
+    zbcode,
+    datestr=None,
+    regcode=None,
+    dbcode='hgyd',
+    as_df=False,
+    indicator_ids=None,
+    h=None,
+):
+    """查询国家统计局新版接口数据。
+
+    Args:
+        zbcode: 叶子目录 UUID (cid)。可通过 get_tree() 或 search() 获取。
+        datestr: 查询时间，如 '202601'、'202601,202603'、'202601-202606'、'2026'；为空则返回最近若干期。
+        regcode: 地区代码（6位或12位）或中文名称（如 '110000'、'北京市'、'青岛'）。
+        dbcode: 数据库代码，默认 'hgyd'（可选 hgyd/hgjd/hgnd/fsyd/fsjd/fsnd/csyd/csnd/gatyd/gatnd 或 1..10）。
+        as_df: 为 True 时返回 pandas.DataFrame。
+        indicator_ids: 可选，单个指标 UUID 或列表，仅返回该目录下指定指标。
+        h: 保留兼容参数（新版接口已不使用）。
+    """
+    _ = h  # 保留参数签名兼容旧调用
+    if not zbcode or not str(zbcode).strip():
+        raise CNStatsError('请提供叶子目录 ID (zbcode/cid)，可通过 cnstats --tree 或 cnstats --search 查找。')
+
+    cid = str(zbcode).strip()
+    if _LEGACY_ZBCODE_RE.fullmatch(cid) and not _UUID_RE.fullmatch(cid):
+        raise CNStatsError(
+            f'"{cid}" 是旧版 easyquery.htm 的指标代码。国家统计局已停用旧接口并改为 32 位 UUID 目录/指标体系，'
+            f'请先运行 `cnstats --search <关键词> --dbcode {dbcode}` 或 `cnstats --tree --dbcode {dbcode}` 获取新版目录 ID。'
+        )
+
+    db = get_db_info(dbcode)
+    dts = normalize_dates(datestr, freq=db['freq'])
+
+    if isinstance(indicator_ids, str):
+        ind_list = [i.strip() for i in indicator_ids.split(',') if i.strip()]
+    elif indicator_ids:
+        ind_list = list(indicator_ids)
+    else:
+        ind_list = []
+
+    full_reg_code, reg_text = normalize_regcode(regcode)
+    das = [{'text': reg_text, 'value': full_reg_code}]
+    include_reg = regcode is not None and str(regcode).strip() != '' and full_reg_code != NATIONAL_CODE
+
+    periods = query_es_data(
+        cid=cid,
+        indicator_ids=ind_list,
+        dts=dts,
+        das=das,
+        dbcode=dbcode,
+    )
+
+    result = []
+    for period in periods:
+        period_code = _format_period_code(period.get('code', ''))
+        for item in period.get('values') or []:
+            zb_name = (item.get('i_showname') or item.get('_name') or '').strip()
+            zb_id = item.get('_id') or ''
+            val = '' if item.get('value') is None else str(item.get('value'))
+            if include_reg:
+                da_code = item.get('da') or full_reg_code
+                short_code = da_code[:6] if len(da_code) == 12 and da_code.endswith('000000') else da_code
+                da_name = item.get('da_name') or reg_text or short_code
+                result.append([zb_name, zb_id, da_name, short_code, period_code, val])
             else:
-                # [指标名称, 指标代码, 查询日期, 数值]
-                result.append([zb_name, zb_code, sj_code, data_val])
-                
-        if as_df:
-            if 'reg' in wd_map:
-                columns = ['指标名称', '指标代码', '地区名称', '地区代码', '查询日期', '数值']
-            else:
-                columns = ['指标名称', '指标代码', '查询日期', '数值']
-            df = pd.DataFrame(result, columns=columns)
-            if '数值' in df.columns:
-                df['数值'] = pd.to_numeric(df['数值'], errors='coerce')
-            return df
-            
-        return result
-    return pd.DataFrame() if as_df else []
+                result.append([zb_name, zb_id, period_code, val])
+
+    if as_df:
+        if include_reg:
+            columns = ['指标名称', '指标代码', '地区名称', '地区代码', '查询日期', '数值']
+        else:
+            columns = ['指标名称', '指标代码', '查询日期', '数值']
+        df = pd.DataFrame(result, columns=columns)
+        if '数值' in df.columns:
+            df['数值'] = pd.to_numeric(df['数值'], errors='coerce')
+        return df
+
+    return result

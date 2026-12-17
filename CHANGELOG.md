@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0] - 2026-12-17
+
+### Changed (Breaking)
+- **迁移至国家统计局新版 API**：由于国家统计局停用旧版 `easyquery.htm` 接口（返回 `HTTP 403 UrlACL`），底层已全面迁移至新版公开接口 `/dg/website/publicrelease/web/external`（`queryIndexTreeAsync`、`queryIndicatorsByCid`、`stream/esData`），默认开启 HTTPS 证书校验（`verify=True`）。
+- **UUID 目录/指标体系**：`stats()` 改用新版 32 位叶子目录 UUID (`cid`) 作为入口，并支持通过 `indicator_ids` 过滤指定指标；传入旧版 `A0D01` 等代码时给出清晰迁移提示。
+- **Python 与依赖升级**：最低 Python 版本调整为 `>=3.10`，移除 `urllib3<2.0.0` 版本限制并升级 `uv.lock` 全部依赖（消除旧版 `urllib3` 等安全漏洞）。
+
+### Added
+- **目录关键词搜索与指标查询**：新增 `search()`、`get_indicators()` 以及 CLI `--search`、`--indicators`、`--indicator`、`--depth` 参数。
+- **智能日期与地区标准化**：支持月度/季度/年度日期自动转换（如 `202601-202606`、`2025Q1-2025Q4`、`2026`），地区参数支持 6 位代码、12 位代码和中文地名（如 `北京`、`青岛`）。
+- **新增港澳台数据库**：支持 `gatyd`（港澳台月度）和 `gatnd`（港澳台年度），并支持传入新版数字编号 `1..10`。
+- **安全验证检测**：对服务端频率限制/JS 验证页给出明确的 `CNStatsError` 中文提示。
+
 ## [0.1.4] - 2026-12-17
 
 ### Fixed

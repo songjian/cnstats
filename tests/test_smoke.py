@@ -7,7 +7,9 @@ def test_import():
     assert callable(cnstats.stats)
     assert callable(cnstats.get_reg)
     assert callable(cnstats.get_tree)
-    assert callable(cnstats.easyquery)
+    assert callable(cnstats.get_indicators)
+    assert callable(cnstats.search)
+    assert callable(cnstats.query_es_data)
     assert issubclass(cnstats.CNStatsError, RuntimeError)
 
 
