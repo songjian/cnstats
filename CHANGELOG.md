@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **CLI `--dbcode` 被覆盖**：仅在未显式传入 `--dbcode` 时才根据 `--regcode` 自动推断数据库代码，修复分省/城市年度及季度查询无法生效的问题。
+- **地区解析健壮性**：`regcode.get_reg()` 改为按 `wdcode == 'reg'` 动态查找地区节点，非 200 响应时返回空列表而非 `None`。
+- **HTTP 错误处理**：`common.easyquery()` 新增 `CNStatsError`，对 HTTP 403（WAF 拦截）、非 2xx 状态码、非 JSON 响应和网络异常提供明确报错；修复可变默认参数并增加 `timeout` 支持。
+- **仓库与依赖清理**：删除残留的 `src/cnstats/` 脚手架目录与孤立 VCR cassette，同步 `uv.lock` 版本号。
+
+### Added
+- **顶层包导出**：在 `cnstats/__init__.py` 导出 `stats`、`get_reg`、`get_tree`、`easyquery`、`CNStatsError` 和 `__version__`。
+- **程序化指标树**：`zbcode.get_tree()` 支持返回节点列表及 `print_tree=False` 参数。
+- **单元测试**：新增 `tests/test_unit.py` 并收紧现有测试断言。
+
 ## [0.1.3] - 2026-03-03
 
 ### Added
