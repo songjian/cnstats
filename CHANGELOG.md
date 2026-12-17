@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.4] - 2026-12-17
 
 ### Fixed
 - **CLI `--dbcode` 被覆盖**：仅在未显式传入 `--dbcode` 时才根据 `--regcode` 自动推断数据库代码，修复分省/城市年度及季度查询无法生效的问题。
