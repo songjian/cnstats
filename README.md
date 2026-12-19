@@ -47,8 +47,14 @@ clear_tree_cache('hgyd')  # 不传参数时清除全部数据库缓存
 
 ### 2. 查询统计数据
 
+支持直接传 **32 位目录 ID (`cid`)** 或**常用别名**（如 `m2`、`cpi`、`ppi`、`pmi`、`gdp`、`retail`、`industry`、`fs_cpi`、`cs_cpi`，可用 `cnstats --list-aliases` 查看全部）：
+
 ```python
 from cnstats import stats
+
+# 直接用常用别名查询（自动使用对应数据库，如 gdp 默认 hgjd）
+stats('m2', '202601')
+stats('gdp', '2025Q1-2025Q4')
 
 # 查询宏观月度：货币供应量（返回该目录下全部子指标）
 result = stats('82130c6621a745cda3d64b090e733383', '202601')

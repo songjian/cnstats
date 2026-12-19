@@ -1,5 +1,6 @@
 from importlib.metadata import PackageNotFoundError, version
 
+from .aliases import ALIASES, list_aliases, resolve_alias
 from .common import (
     API_BASE_URL,
     CNStatsError,
@@ -22,6 +23,7 @@ except PackageNotFoundError:
     __version__ = "0.0.0"
 
 __all__ = [
+    "ALIASES",
     "API_BASE_URL",
     "CNStatsError",
     "DB_CODES",
@@ -33,11 +35,13 @@ __all__ = [
     "get_reg",
     "get_session",
     "get_tree",
+    "list_aliases",
     "normalize_dates",
     "normalize_regcode",
     "query_es_data",
     "query_indicators",
     "query_tree",
+    "resolve_alias",
     "search",
     "stats",
 ]

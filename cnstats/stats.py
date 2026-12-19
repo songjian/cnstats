@@ -1,6 +1,7 @@
 import re
 import pandas as pd
 
+from .aliases import resolve_alias
 from .common import CNStatsError, get_db_info, query_es_data
 from .regcode import NATIONAL_CODE, NATIONAL_NAME, get_reg, normalize_regcode
 
@@ -128,7 +129,7 @@ def stats(
     zbcode,
     datestr=None,
     regcode=None,
-    dbcode='hgyd',
+    dbcode=None,
     as_df=False,
     indicator_ids=None,
     h=None,
@@ -136,27 +137,35 @@ def stats(
     """查询国家统计局新版接口数据。
 
     Args:
-        zbcode: 叶子目录 UUID (cid)。可通过 get_tree() 或 search() 获取。
+        zbcode: 叶子目录 UUID (cid) 或常用指标别名（如 'm2'、'cpi'、'ppi'、'pmi'、'gdp'、'retail'、'industry'、'fs_cpi'、'cs_cpi'）。
         datestr: 查询时间，如 '202601'、'202601,202603'、'202601-202606'、'2026'；为空则返回最近若干期。
         regcode: 地区代码（6位或12位）或中文名称（如 '110000'、'北京市'、'青岛'）；
             也支持多个地区（如 '北京,上海' 或 ['北京', '上海']）或 'all'（当前数据库全部地区）。
-        dbcode: 数据库代码，默认 'hgyd'（可选 hgyd/hgjd/hgnd/fsyd/fsjd/fsnd/csyd/csnd/gatyd/gatnd 或 1..10）。
+        dbcode: 数据库代码，默认 'hgyd'（传入别名时默认使用别名对应数据库）。
         as_df: 为 True 时返回 pandas.DataFrame。
         indicator_ids: 可选，单个指标 UUID 或列表，仅返回该目录下指定指标。
         h: 保留兼容参数（新版接口已不使用）。
     """
     _ = h  # 保留参数签名兼容旧调用
     if not zbcode or not str(zbcode).strip():
-        raise CNStatsError('请提供叶子目录 ID (zbcode/cid)，可通过 cnstats --tree 或 cnstats --search 查找。')
+        raise CNStatsError('请提供叶子目录 ID (zbcode/cid) 或常用别名，可通过 cnstats --search 或 cnstats --list-aliases 查找。')
 
-    cid = str(zbcode).strip()
+    raw_zb = str(zbcode).strip()
+    alias = resolve_alias(raw_zb)
+    if alias:
+        cid = alias['cid']
+        effective_dbcode = alias['dbcode'] if dbcode is None else dbcode
+    else:
+        cid = raw_zb
+        effective_dbcode = 'hgyd' if dbcode is None else dbcode
+
     if _LEGACY_ZBCODE_RE.fullmatch(cid) and not _UUID_RE.fullmatch(cid):
         raise CNStatsError(
             f'"{cid}" 是旧版 easyquery.htm 的指标代码。国家统计局已停用旧接口并改为 32 位 UUID 目录/指标体系，'
-            f'请先运行 `cnstats --search <关键词> --dbcode {dbcode}` 或 `cnstats --tree --dbcode {dbcode}` 获取新版目录 ID。'
+            f'请先运行 `cnstats --search <关键词> --dbcode {effective_dbcode}` 或 `cnstats --tree --dbcode {effective_dbcode}` 获取新版目录 ID。'
         )
 
-    db = get_db_info(dbcode)
+    db = get_db_info(effective_dbcode)
     dts = normalize_dates(datestr, freq=db['freq'])
 
     if isinstance(indicator_ids, str):
@@ -166,7 +175,7 @@ def stats(
     else:
         ind_list = []
 
-    das, code_to_name, include_reg = _resolve_das(regcode, dbcode)
+    das, code_to_name, include_reg = _resolve_das(regcode, effective_dbcode)
     is_single_period = len(dts) == 1 and '-' not in dts[0]
 
     result = []
@@ -177,7 +186,7 @@ def stats(
             indicator_ids=ind_list,
             dts=dts,
             das=das,
-            dbcode=dbcode,
+            dbcode=effective_dbcode,
             show_type='2',
         )
         for group in groups:
@@ -200,7 +209,7 @@ def stats(
                 indicator_ids=ind_list,
                 dts=dts,
                 das=batch,
-                dbcode=dbcode,
+                dbcode=effective_dbcode,
             )
             for period in periods:
                 period_code = _format_period_code(period.get('code', ''))

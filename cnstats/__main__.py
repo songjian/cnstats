@@ -6,15 +6,19 @@ from pathlib import Path
 import sys
 from tabulate import tabulate
 
+from .aliases import list_aliases, resolve_alias
 from .common import CNStatsError
 from .regcode import get_reg, is_gat_code, is_province_code, normalize_regcode
 from .stats import _resolve_das, stats
 from .zbcode import get_indicators, get_tree, search
 
 
-def _resolve_dbcode(dbcode, regcode):
+def _resolve_dbcode(dbcode, regcode, zbcode=None):
     if dbcode is not None:
         return dbcode
+    alias = resolve_alias(zbcode)
+    if alias:
+        return alias['dbcode']
     if regcode:
         raw = str(regcode).strip()
         if raw.lower() == 'all':
@@ -79,6 +83,7 @@ def main():
     parser.add_argument('--indicators', metavar='CID', help='列出指定叶子目录 ID 下的所有指标 UUID')
     parser.add_argument('--indicator', metavar='ID', help='仅查询指定指标 UUID（多个用英文逗号分隔）')
     parser.add_argument('--list-regcode', action='store_true', help='列出地区代码，默认分省，列出主要城市请加 --dbcode csnd，港澳台请加 --dbcode gatnd')
+    parser.add_argument('--list-aliases', action='store_true', help='列出内置常用指标别名（如 gdp、cpi、ppi、m2、pmi）')
     parser.add_argument(
         '--dbcode',
         nargs='?',
@@ -137,6 +142,11 @@ def main():
                 rows = [[i['id'], i['name'], i['unit']] for i in items]
                 text = _format_output(rows, headers=['指标 UUID', '指标名称', '单位'], fmt=args.format)
                 _emit_output(text, args.output)
+        elif args.list_aliases:
+            items = list_aliases()
+            rows = [[i['alias'], i['dbcode'], i['cid'], i['name']] for i in items]
+            text = _format_output(rows, headers=['别名', '数据库', '目录 ID (cid)', '说明'], fmt=args.format)
+            _emit_output(text, args.output)
         elif args.list_regcode:
             regs = get_reg(args.dbcode or 'fsyd')
             if args.format == 'table' and not args.output:
@@ -147,7 +157,7 @@ def main():
                 text = _format_output(rows, headers=['地区代码', '地区名称'], fmt=args.format)
                 _emit_output(text, args.output)
         else:
-            dbcode = _resolve_dbcode(args.dbcode, args.regcode)
+            dbcode = _resolve_dbcode(args.dbcode, args.regcode, zbcode=args.zbcode)
             r = stats(
                 args.zbcode,
                 args.date,
