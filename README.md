@@ -36,6 +36,13 @@ get_tree(dbcode='hgyd', depth=1)
 
 # 查看某个叶子目录下的所有指标 UUID
 get_indicators('5c7452825c7c4dcba391db5ca7f335c5', print_list=True)
+
+# 目录树默认启用本地缓存（TTL 7 天，遵守 XDG_CACHE_HOME）；可强制刷新或清理缓存
+from cnstats import clear_tree_cache
+
+get_tree(dbcode='hgyd', depth=1, use_cache=False)
+search('货币供应量', dbcode='hgyd', use_cache=False)
+clear_tree_cache('hgyd')  # 不传参数时清除全部数据库缓存
 ```
 
 ### 2. 查询统计数据
@@ -62,7 +69,7 @@ result = stats(
     dbcode='fsyd',
 )
 
-# 查询多个地区（支持列表、逗号分隔字符串或 'all' 全部地区）
+# 查询多个地区（支持列表、逗号分隔字符串，或分省/城市/港澳台库下传 'all'；宏观库不支持 'all'）
 result = stats(
     'b5e122302ad745358ba7415bd4a22c2f',
     '202601',
@@ -115,7 +122,7 @@ cnstats --list-regcode
 cnstats --list-regcode --dbcode csnd
 cnstats --list-regcode --dbcode gatnd
 
-# 7. 跳过本地目录树缓存强制刷新，或导出 CSV / JSON
+# 7. 跳过本地目录树缓存强制刷新，或导出 CSV / JSON（--format / -o 同样适用于 --tree、--search、--indicators、--list-regcode）
 cnstats --search 货币供应量 --no-cache
 cnstats b5e122302ad745358ba7415bd4a22c2f 202601 --regcode 北京,上海 --format csv -o cpi.csv
 cnstats 82130c6621a745cda3d64b090e733383 202601 --format json
