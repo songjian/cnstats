@@ -62,6 +62,14 @@ result = stats(
     dbcode='fsyd',
 )
 
+# 查询多个地区（支持列表、逗号分隔字符串或 'all' 全部地区）
+result = stats(
+    'b5e122302ad745358ba7415bd4a22c2f',
+    '202601',
+    regcode=['北京', '上海'],  # 或 '北京,上海' / 'all'
+    dbcode='fsyd',
+)
+
 # 查询季度数据（支持 2025Q1-2025Q4 / 202501 / 2025A / 2025）
 gdp = stats('28d936104e304aa191e338eb82b6dc09', '2025Q1-2025Q4', dbcode='hgjd')
 
@@ -102,9 +110,15 @@ cnstats 5c7452825c7c4dcba391db5ca7f335c5 202601,202606 --indicator 53180dfb9c144
 cnstats b5e122302ad745358ba7415bd4a22c2f 202601 --regcode 北京 --indicator 02d75ee002764e2ea53f263e52109e8f
 cnstats 3b43f584bb8e4f3baa8aeeb75fe5705c 202601 --regcode 青岛 --indicator 774ec7717f9c4108bef8bff32cafe018
 
-# 6. 列出支持的地区代码（默认 31 省，加 --dbcode csnd 列出 36 个主要城市）
+# 6. 列出支持的地区代码（默认 31 省，csnd 为 36 个主要城市，gatnd 为港澳台）
 cnstats --list-regcode
 cnstats --list-regcode --dbcode csnd
+cnstats --list-regcode --dbcode gatnd
+
+# 7. 跳过本地目录树缓存强制刷新，或导出 CSV / JSON
+cnstats --search 货币供应量 --no-cache
+cnstats b5e122302ad745358ba7415bd4a22c2f 202601 --regcode 北京,上海 --format csv -o cpi.csv
+cnstats 82130c6621a745cda3d64b090e733383 202601 --format json
 ```
 
 示例输出：

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.0] - 2026-12-19
+
+### Added
+- **目录树本地缓存**：`query_tree()` 默认启用按数字库号归档的本地 JSON 缓存（默认 TTL 7 天，遵守 `XDG_CACHE_HOME`），支持原子写入、损坏降级、无 `HOME` 环境兜底、内存签名缓存避免递归遍历重复反序列化；新增 `clear_tree_cache()` 与 CLI `--no-cache` 参数。
+- **`requests.Session` 复用**：新增 `get_session()` 与 `close_sessions()`，按 `(trust_env, verify)` 隔离连接池以兼顾复用与 TLS 校验安全。
+- **多地区批量查询**：`stats()` 的 `regcode` 支持列表、逗号分隔字符串（自动去重保序）及 `'all'`（仅限分省/城市/港澳台数据库，宏观数据库显式报错）。
+- **CLI 格式化与导出**：新增 `--format {table,csv,json}` 与 `-o/--output PATH`（适用于数据查询、`--tree`、`--search`、`--indicators` 和 `--list-regcode`），空结果也保留一致的结构化输出与地区表头。
+
+### Fixed
+- **补全港澳台地区代码**：`regcode.get_reg()` 支持 `gatyd`/`gatnd`/`9`/`10`（台湾省 `710000`、香港特别行政区 `810000`、澳门特别行政区 `820000`），并修复 `is_province_code()` 与 CLI 数据库推断（全地区联合判断，跨库冲突直接报错）。
+- **空后缀误匹配**：修复 `normalize_regcode()` 输入 `"省"`/`"市"` 时静默匹配到北京市的问题。
+- **缓存一致性与安全**：`verify=False` 不读写持久化缓存；强制刷新返回空列表时移除已有旧缓存项。
+
 ## [0.2.0] - 2026-12-17
 
 ### Changed (Breaking)
