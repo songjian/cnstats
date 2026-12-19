@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.1] - 2026-12-19
+
+### Fixed
+- **多地区批量查询修复**：实测发现国家统计局新版接口 `showType='1'` 仅返回 `das[0]`（第一个地区），而 `showType='2'` 返回全部地区但仅限单期。`stats()` 现对**单期多地区**使用 `showType='2'` 一次拉取全部地区（支持 31 省 / 36 城 / 港澳台 3 地区），对**多期/区间/默认最近期多地区**按地区逐个请求 `showType='1'` 并复用 `Session`。
+- **港澳台地区名称对齐**：`GAT_REGIONS` 名称对齐官方接口返回的 `中国台湾`、`中国香港`、`中国澳门`，并兼容 `香港`、`中国香港`、`香港特别行政区`、`台湾省` 等写法。
+
+### Added
+- **真实 VCR 回归测试**：新增 `test_stats_gatnd_all_regions`、`test_stats_fsyd_multi_region`、`test_stats_fsyd_all_31_provinces`、`test_stats_fsyd_multi_region_range` 及对应 cassette。
+
 ## [0.3.0] - 2026-12-19
 
 ### Added
