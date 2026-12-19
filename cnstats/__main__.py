@@ -2,8 +2,9 @@ import argparse
 import csv
 import io
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
+
 from tabulate import tabulate
 
 from .aliases import list_aliases, resolve_alias

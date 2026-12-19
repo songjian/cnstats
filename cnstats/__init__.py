@@ -3,8 +3,8 @@ from importlib.metadata import PackageNotFoundError, version
 from .aliases import ALIASES, list_aliases, resolve_alias
 from .common import (
     API_BASE_URL,
-    CNStatsError,
     DB_CODES,
+    CNStatsError,
     clear_tree_cache,
     close_sessions,
     easyquery,
@@ -25,8 +25,8 @@ except PackageNotFoundError:
 __all__ = [
     "ALIASES",
     "API_BASE_URL",
-    "CNStatsError",
     "DB_CODES",
+    "CNStatsError",
     "__version__",
     "clear_tree_cache",
     "close_sessions",

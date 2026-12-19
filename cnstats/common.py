@@ -1,9 +1,9 @@
 import json
 import os
-from pathlib import Path
 import tempfile
 import threading
 import time
+from pathlib import Path
 
 import requests
 
@@ -174,6 +174,21 @@ def _response_snippet(text, limit=200):
     return cleaned
 
 
+_RETRYABLE_STATUS_CODES = (429, 500, 502, 503, 504)
+_MAX_RETRY_AFTER_SECONDS = 10.0
+
+
+def _parse_retry_after(headers):
+    value = headers.get('Retry-After') if headers else None
+    if not value:
+        return None
+    try:
+        delay = float(str(value).strip())
+        return delay if delay >= 0 else None
+    except ValueError:
+        return None
+
+
 def request_json(
     method,
     endpoint,
@@ -182,21 +197,45 @@ def request_json(
     timeout=15,
     verify=True,
     trust_env=False,
+    retries=2,
+    backoff=0.5,
 ):
     url = f'{API_BASE_URL}/{endpoint.lstrip("/")}'
     session = get_session(trust_env=trust_env, verify=verify)
-    try:
-        r = session.request(
-            method=method,
-            url=url,
-            params=params,
-            json=json_body,
-            headers=DEFAULT_HEADERS,
-            verify=verify,
-            timeout=timeout,
-        )
-    except requests.RequestException as exc:
-        raise CNStatsError(f'请求国家统计局接口失败: {exc}') from exc
+    max_attempts = max(1, int(retries) + 1)
+
+    r = None
+    for attempt in range(max_attempts):
+        try:
+            r = session.request(
+                method=method,
+                url=url,
+                params=params,
+                json=json_body,
+                headers=DEFAULT_HEADERS,
+                verify=verify,
+                timeout=timeout,
+            )
+        except requests.exceptions.SSLError as exc:
+            raise CNStatsError(f'请求国家统计局接口失败: {exc}') from exc
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            if attempt + 1 < max_attempts:
+                time.sleep(backoff * (2 ** attempt))
+                continue
+            raise CNStatsError(f'请求国家统计局接口失败: {exc}') from exc
+        except requests.RequestException as exc:
+            raise CNStatsError(f'请求国家统计局接口失败: {exc}') from exc
+
+        if r.status_code in _RETRYABLE_STATUS_CODES and attempt + 1 < max_attempts:
+            delay = backoff * (2 ** attempt)
+            retry_after = _parse_retry_after(r.headers) if r.status_code in (429, 503) else None
+            if retry_after is not None:
+                if retry_after > _MAX_RETRY_AFTER_SECONDS:
+                    break
+                delay = max(delay, retry_after)
+            time.sleep(delay)
+            continue
+        break
 
     snippet = _response_snippet(r.text)
     if r.status_code == 403:

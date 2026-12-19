@@ -1,4 +1,5 @@
 import sys
+
 import pytest
 
 from cnstats.__main__ import main

@@ -1,4 +1,5 @@
 import re
+
 import pandas as pd
 
 from .aliases import resolve_alias
@@ -31,9 +32,8 @@ def _format_single_date(token, freq):
             return f'{m_letter.group(1)}0{q_num}SS'
         if re.fullmatch(r'\d{4}', token):
             return f'{token}01SS-{token}04SS'
-    elif freq == 'Y':
-        if re.fullmatch(r'\d{4}', token):
-            return f'{token}YY'
+    elif freq == 'Y' and re.fullmatch(r'\d{4}', token):
+        return f'{token}YY'
 
     raise CNStatsError(
         f'无法解析时间参数 "{token}"（当前数据库粒度: {freq}）。'

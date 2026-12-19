@@ -168,7 +168,7 @@ MCP 客户端配置示例：
 }
 ```
 
-内置 5 个只读工具：`search_catalog`、`get_tree`、`get_indicators`、`list_regions`、`query_stats`。
+内置 5 个只读工具：`search_catalog`、`get_tree`、`get_indicators`、`list_regions`、`query_stats`。不方便配置 MCP 的 Coding Agent 可参考 [SKILL.md](SKILL.md) 直接通过 CLI 调用。
 
 ## 数据库代码 (`--dbcode`)
 
@@ -198,4 +198,4 @@ MCP 客户端配置示例：
 
 > [!TIP]
 > 1. 国家统计局不同数据库（如月度 `hgyd` 与年度 `hgnd`）以及不同基期年份（如 `2021-2025` 与 `2026-`）的目录 ID 彼此独立，建议使用 `cnstats --search <关键词> --dbcode <库>` 获取对应年份与数据库的最新 `cid`。
-> 2. 请控制请求频率，避免短时间内高并发轮询目录树或大量接口，否则可能触发国家统计局服务端频率限制/安全验证。
+> 2. 请控制请求频率，避免短时间内高并发轮询目录树或大量接口，否则可能触发国家统计局服务端频率限制/安全验证。请求层已内置瞬时超时与 `429`/`5xx` 自动退避重试（尊重 `Retry-After`）。

@@ -4,11 +4,9 @@ from typing import Any
 from .common import CNStatsError
 from .regcode import get_reg
 from .stats import stats as _stats
-from .zbcode import (
-    get_indicators as _get_indicators,
-    get_tree as _get_tree,
-    search as _search,
-)
+from .zbcode import get_indicators as _get_indicators
+from .zbcode import get_tree as _get_tree
+from .zbcode import search as _search
 
 _NATIONAL_HEADERS = ('指标名称', '指标代码', '查询日期', '数值')
 _REGIONAL_HEADERS = ('指标名称', '指标代码', '地区名称', '地区代码', '查询日期', '数值')

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0] - 2026-12-19
+
+### Added
+- **可选只读 MCP Server (`cn-stats[mcp]`)**：新增 `cnstats-mcp` 入口（约束 `mcp>=1.2.0,<2`），暴露 `search_catalog`、`get_tree`、`get_indicators`、`list_regions`、`query_stats` 5 个只读工具；未安装 `mcp` 依赖不影响默认安装与导入。
+- **常用指标别名**：内置 `m2`/`money`、`cpi`、`ppi`、`pmi`、`retail`、`industry`、`gdp`、`fs_cpi`、`cs_cpi` 共 10 个实测别名，支持 `stats()`、CLI 与 MCP 直接查询，新增 `--list-aliases` 与 `ALIASES`/`resolve_alias`/`list_aliases`。
+- **瞬时错误退避重试**：`request_json()` 对 `Timeout`/`ConnectionError`（排除 `SSLError`）及 HTTP `429`/`500`/`502`/`503`/`504` 自动指数退避重试，并尊重 `Retry-After`（超过 10s 时停止重试）。
+- **`ruff` 与 CI 集成**：在 `pyproject.toml` 和 `.github/workflows/test.yml` 加入 `ruff check cnstats tests`。
+- **Coding Agent 指南**：新增 `SKILL.md` 说明推荐的命令行查询与 JSON 输出工作流。
+
+### Fixed
+- **别名数据库优先级**：CLI `_resolve_dbcode()` 优先采用别名对应的数据库（如 `cs_cpi` -> `csyd`、`gdp` -> `hgjd`），再按 `regcode` 推断；显式 `--dbcode` 仍最高优先。
+
 ## [0.3.1] - 2026-12-19
 
 ### Fixed

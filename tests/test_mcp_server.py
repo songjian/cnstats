@@ -1,7 +1,7 @@
 import pytest
 
-from cnstats.common import CNStatsError
 from cnstats import mcp_server
+from cnstats.common import CNStatsError
 
 
 def test_search_catalog_delegates(monkeypatch):

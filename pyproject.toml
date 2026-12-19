@@ -1,6 +1,6 @@
 [project]
 name = "cn-stats"
-version = "0.3.1"
+version = "0.4.0"
 description = "获取中国国家统计局网站数据。"
 readme = "README.md"
 authors = [
@@ -38,9 +38,14 @@ packages = ["cnstats"]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
 [dependency-groups]
 dev = [
     "pytest>=8.3.5",
     "pytest-recording>=0.13.2",
+    "ruff>=0.11.0",
     "vcrpy>=6.0.0",
 ]

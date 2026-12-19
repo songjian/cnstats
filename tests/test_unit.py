@@ -1,6 +1,7 @@
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
+
 import pytest
 import requests
 
@@ -145,6 +146,8 @@ def test_request_json_api_failure_raises_clear_error(monkeypatch):
 
 
 def test_request_json_network_exception_wrapped(monkeypatch):
+    monkeypatch.setattr('cnstats.common.time.sleep', lambda *_: None)
+
     def fake_request(self, **kwargs):
         raise requests.Timeout('timed out')
 
@@ -152,6 +155,85 @@ def test_request_json_network_exception_wrapped(monkeypatch):
 
     with pytest.raises(CNStatsError, match='请求国家统计局接口失败'):
         request_json('GET', 'new/queryIndexTreeAsync', timeout=1)
+
+
+def test_request_json_retries_transient_errors_and_succeeds(monkeypatch):
+    sleeps = []
+    attempts = []
+    responses = [
+        requests.Timeout('temporary timeout'),
+        DummyResponse(status_code=503, text='Service Unavailable'),
+        DummyResponse(status_code=200, json_data={'success': True, 'data': ['ok']}),
+    ]
+
+    monkeypatch.setattr('cnstats.common.time.sleep', lambda s: sleeps.append(s))
+
+    def fake_request(self, **kwargs):
+        attempts.append(1)
+        resp = responses.pop(0)
+        if isinstance(resp, Exception):
+            raise resp
+        return resp
+
+    monkeypatch.setattr(requests.Session, 'request', fake_request)
+
+    payload = request_json('GET', 'new/queryIndexTreeAsync', retries=2, backoff=0.5)
+    assert payload == {'success': True, 'data': ['ok']}
+    assert len(attempts) == 3
+    assert sleeps == [0.5, 1.0]
+
+
+def test_request_json_does_not_retry_403(monkeypatch):
+    attempts = []
+
+    def fake_request(self, **kwargs):
+        attempts.append(1)
+        return DummyResponse(status_code=403, text='Forbidden')
+
+    monkeypatch.setattr(requests.Session, 'request', fake_request)
+
+    with pytest.raises(CNStatsError, match='HTTP 403'):
+        request_json('GET', 'new/queryIndexTreeAsync', retries=2)
+    assert len(attempts) == 1
+
+
+def test_request_json_honors_retry_after_and_skips_long_cooldown(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr('cnstats.common.time.sleep', lambda s: sleeps.append(s))
+
+    # Retry-After 在上限内时按其等待后重试成功
+    responses = [
+        DummyResponse(status_code=429, text='Too Many Requests', headers={'Retry-After': '2'}),
+        DummyResponse(status_code=200, json_data={'success': True, 'data': ['ok']}),
+    ]
+    monkeypatch.setattr(requests.Session, 'request', lambda self, **kwargs: responses.pop(0))
+    assert request_json('GET', 'new/queryIndexTreeAsync', retries=2, backoff=0.5)['data'] == ['ok']
+    assert sleeps == [2.0]
+
+    # Retry-After 过长时不再盲目重试
+    attempts = []
+    monkeypatch.setattr(
+        requests.Session,
+        'request',
+        lambda self, **kwargs: (attempts.append(1) or DummyResponse(status_code=429, text='Rate limit', headers={'Retry-After': '60'})),
+    )
+    with pytest.raises(CNStatsError, match='HTTP 429'):
+        request_json('GET', 'new/queryIndexTreeAsync', retries=2, backoff=0.5)
+    assert len(attempts) == 1
+
+
+def test_request_json_does_not_retry_ssl_or_redirect_errors(monkeypatch):
+    for exc in (requests.exceptions.SSLError('bad cert'), requests.TooManyRedirects('loop')):
+        attempts = []
+
+        def fake_request(self, _exc=exc, _attempts=attempts, **kwargs):
+            _attempts.append(1)
+            raise _exc
+
+        monkeypatch.setattr(requests.Session, 'request', fake_request)
+        with pytest.raises(CNStatsError, match='请求国家统计局接口失败'):
+            request_json('GET', 'new/queryIndexTreeAsync', retries=2)
+        assert len(attempts) == 1
 
 
 def test_cli_handles_cnstats_error_gracefully(monkeypatch, capsys):
