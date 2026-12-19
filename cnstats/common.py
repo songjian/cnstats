@@ -148,11 +148,14 @@ def _save_tree_cache(path, payload):
 
 def clear_tree_cache(dbcode=None):
     """清除目录树本地缓存。指定 dbcode 时仅清除该库缓存，否则清除全部。"""
-    cache_dir = get_cache_dir()
+    try:
+        cache_dir = get_cache_dir()
+    except (RuntimeError, OSError):
+        return
     with _cache_lock:
         if dbcode is not None:
             db = get_db_info(dbcode)
-            targets = [_tree_cache_path(db['code'])]
+            targets = [cache_dir / f'tree_{db["code"]}.json']
         else:
             targets = list(cache_dir.glob('tree_*.json')) if cache_dir.exists() else []
             _tree_cache_mem.clear()
@@ -237,8 +240,13 @@ def query_tree(
     """查询指定父节点下的子目录列表（默认启用本地缓存）。"""
     db = get_db_info(dbcode)
     norm_pid = pid or ''
-    cache_path = _tree_cache_path(db['code'])
     should_write_cache = (verify is not False) and cache_ttl is not None and cache_ttl > 0
+    cache_path = None
+    if should_write_cache:
+        try:
+            cache_path = _tree_cache_path(db['code'])
+        except (RuntimeError, OSError):
+            should_write_cache = False
     should_read_cache = bool(use_cache) and should_write_cache
 
     if should_read_cache:

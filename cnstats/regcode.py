@@ -76,12 +76,21 @@ CITIES = [
     {'code': '650100', 'full_code': '650100000000', 'name': '乌鲁木齐'},
 ]
 
-_ALL_REGIONS = PROVINCES + CITIES
+GAT_REGIONS = [
+    {'code': '710000', 'full_code': '710000000000', 'name': '台湾省'},
+    {'code': '810000', 'full_code': '810000000000', 'name': '香港特别行政区'},
+    {'code': '820000', 'full_code': '820000000000', 'name': '澳门特别行政区'},
+]
+
+_GAT_FULL_CODES = {item['full_code'] for item in GAT_REGIONS}
+_ALL_REGIONS = PROVINCES + CITIES + GAT_REGIONS
 
 
 def get_reg(dbcode='fsyd'):
-    """返回国家统计局标准分省（31 省）或主要城市（36 城）地区代码列表。"""
+    """返回国家统计局标准分省（31 省）、主要城市（36 城）或港澳台地区代码列表。"""
     key = str(dbcode or 'fsyd').strip().lower()
+    if key.startswith('gat') or key in ('9', '10'):
+        return [dict(item) for item in GAT_REGIONS]
     if key.startswith('cs') or key in ('7', '8'):
         return [dict(item) for item in CITIES]
     return [dict(item) for item in PROVINCES]
@@ -113,15 +122,25 @@ def normalize_regcode(regcode):
     for item in _ALL_REGIONS:
         if item['name'] == raw:
             return item['full_code'], item['name']
-    for item in _ALL_REGIONS:
-        if item['name'].startswith(stripped) or stripped == item['name'].rstrip('省市'):
-            return item['full_code'], item['name']
+    if stripped:
+        for item in _ALL_REGIONS:
+            if item['name'].startswith(stripped) or stripped == item['name'].rstrip('省市'):
+                return item['full_code'], item['name']
 
     raise CNStatsError(f'未识别的地区: "{regcode}"，可使用 cnstats --list-regcode 查看支持的地区代码。')
 
 
+def is_gat_code(full_code):
+    return full_code in _GAT_FULL_CODES
+
+
 def is_province_code(full_code):
-    return len(full_code) == 12 and full_code.endswith('0000000000') and full_code != NATIONAL_CODE
+    return (
+        len(full_code) == 12
+        and full_code.endswith('0000000000')
+        and full_code != NATIONAL_CODE
+        and full_code not in _GAT_FULL_CODES
+    )
 
 
 if __name__ == '__main__':

@@ -1,10 +1,12 @@
+import json
+from pathlib import Path
 import sys
 import pytest
 import requests
 
-from cnstats import CNStatsError, easyquery, normalize_dates, normalize_regcode
+from cnstats import CNStatsError, easyquery, get_reg, normalize_dates, normalize_regcode, stats
 from cnstats.__main__ import _resolve_dbcode, main
-from cnstats.common import request_json
+from cnstats.common import query_tree, request_json
 
 
 class DummyResponse:
@@ -164,3 +166,153 @@ def test_cli_handles_cnstats_error_gracefully(monkeypatch, capsys):
 
     assert exc_info.value.code == 1
     assert '模拟错误' in capsys.readouterr().err
+
+
+def test_get_reg_gat_and_normalize_gat():
+    for db in ('gatyd', 'gatnd', '9', '10'):
+        regs = get_reg(db)
+        assert [r['code'] for r in regs] == ['710000', '810000', '820000']
+    assert normalize_regcode('香港') == ('810000000000', '香港特别行政区')
+    assert normalize_regcode('澳门特别行政区') == ('820000000000', '澳门特别行政区')
+    assert normalize_regcode('台湾省') == ('710000000000', '台湾省')
+    assert _resolve_dbcode(None, '香港') == 'gatyd'
+    assert _resolve_dbcode(None, 'all') == 'fsyd'
+    assert _resolve_dbcode(None, '北京,上海') == 'fsyd'
+
+
+def test_normalize_regcode_rejects_bare_suffix():
+    with pytest.raises(CNStatsError):
+        normalize_regcode('省')
+    with pytest.raises(CNStatsError):
+        normalize_regcode('市')
+
+
+def test_stats_multi_region_and_all(monkeypatch):
+    import importlib
+
+    stats_mod = importlib.import_module('cnstats.stats')
+    captured = {}
+
+    def fake_query_es_data(cid, indicator_ids=None, dts=None, das=None, dbcode='hgyd', **kwargs):
+        captured['das'] = das
+        return [
+            {
+                'code': '202601MM',
+                'values': [
+                    {'i_showname': 'CPI', '_id': 'id1', 'da': d['value'], 'value': 100.1}
+                    for d in das
+                ],
+            }
+        ]
+
+    monkeypatch.setattr(stats_mod, 'query_es_data', fake_query_es_data)
+
+    rows = stats('0' * 32, '202601', regcode='北京,上海,北京', dbcode='fsyd')
+    assert [d['value'] for d in captured['das']] == ['110000000000', '310000000000']
+    assert [r[2] for r in rows] == ['北京', '上海']
+    assert [r[3] for r in rows] == ['110000', '310000']
+
+    rows_list = stats('0' * 32, '202601', regcode=['青岛', '济南'], dbcode='csyd')
+    assert [r[2] for r in rows_list] == ['青岛', '济南']
+
+    rows_all = stats('0' * 32, '202601', regcode='all', dbcode='gatyd')
+    assert len(captured['das']) == 3
+    assert len(rows_all) == 3
+
+
+def test_query_tree_without_home_directory(monkeypatch):
+    monkeypatch.delenv('XDG_CACHE_HOME', raising=False)
+    monkeypatch.setattr(Path, 'home', classmethod(lambda cls: (_ for _ in ()).throw(RuntimeError('no home'))))
+    monkeypatch.setattr(
+        'cnstats.common.request_json',
+        lambda *args, **kwargs: {'success': True, 'data': [{'_id': 'n1', 'name': '节点', 'isLeaf': True}]},
+    )
+
+    assert query_tree(pid='p1', dbcode='hgyd') == [{'_id': 'n1', 'name': '节点', 'isLeaf': True}]
+
+
+def test_cli_format_csv_json_and_output_file(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(
+        'cnstats.__main__.stats',
+        lambda *args, **kwargs: [['CPI', 'id1', '北京市', '110000', '202601', '100.1']],
+    )
+
+    monkeypatch.setattr(sys, 'argv', ['cn-stats', '0' * 32, '202601', '--format', 'csv'])
+    main()
+    csv_out = capsys.readouterr().out.strip().splitlines()
+    assert csv_out[0] == '指标名称,指标代码,地区名称,地区代码,查询日期,数值'
+    assert csv_out[1] == 'CPI,id1,北京市,110000,202601,100.1'
+
+    out_file = tmp_path / 'sub' / 'out.json'
+    monkeypatch.setattr(
+        sys,
+        'argv',
+        ['cn-stats', '0' * 32, '202601', '--format', 'json', '-o', str(out_file)],
+    )
+    main()
+    captured = capsys.readouterr()
+    assert captured.out == ''
+    assert str(out_file) in captured.err
+    parsed = json.loads(out_file.read_text(encoding='utf-8'))
+    assert parsed == [
+        {
+            '指标名称': 'CPI',
+            '指标代码': 'id1',
+            '地区名称': '北京市',
+            '地区代码': '110000',
+            '查询日期': '202601',
+            '数值': '100.1',
+        }
+    ]
+
+
+def test_resolve_dbcode_all_regions_and_conflict():
+    assert _resolve_dbcode(None, '北京,青岛') == 'csyd'
+    assert _resolve_dbcode(None, '青岛,北京') == 'csyd'
+    assert _resolve_dbcode(None, '北京,上海') == 'fsyd'
+    assert _resolve_dbcode(None, '全国') == 'hgyd'
+    assert _resolve_dbcode(None, '全国,北京') == 'fsyd'
+    with pytest.raises(CNStatsError, match='跨越多个数据库'):
+        _resolve_dbcode(None, '香港,青岛')
+
+
+def test_stats_all_rejected_on_macro_db():
+    for db in ('hgyd', 'hgjd', 'hgnd', '1', '2', '3'):
+        with pytest.raises(CNStatsError, match='不支持 regcode="all"'):
+            stats('0' * 32, None, regcode='all', dbcode=db)
+
+
+def test_cli_structured_output_for_empty_and_metadata_commands(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr('cnstats.__main__.search', lambda *args, **kwargs: [])
+    monkeypatch.setattr('cnstats.__main__.get_indicators', lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        'cnstats.__main__.get_tree',
+        lambda *args, **kwargs: [{'id': 'n1', 'is_leaf': True, 'name': '节点', 'pid': 'root', 'level': 1}],
+    )
+
+    monkeypatch.setattr(sys, 'argv', ['cn-stats', '--search', '无结果', '--format', 'json'])
+    main()
+    assert json.loads(capsys.readouterr().out) == []
+
+    ind_csv = tmp_path / 'ind.csv'
+    monkeypatch.setattr(sys, 'argv', ['cn-stats', '--indicators', '0' * 32, '--format', 'csv', '-o', str(ind_csv)])
+    main()
+    assert ind_csv.read_text(encoding='utf-8').strip() == '指标 UUID,指标名称,单位'
+    capsys.readouterr()
+
+    tree_json = tmp_path / 'tree.json'
+    monkeypatch.setattr(sys, 'argv', ['cn-stats', '--tree', '--format', 'json', '-o', str(tree_json)])
+    main()
+    assert json.loads(tree_json.read_text(encoding='utf-8'))[0]['目录 ID'] == 'n1'
+    capsys.readouterr()
+
+    reg_json = tmp_path / 'reg.json'
+    monkeypatch.setattr(sys, 'argv', ['cn-stats', '--list-regcode', '--dbcode', 'gatnd', '--format', 'json', '-o', str(reg_json)])
+    main()
+    assert len(json.loads(reg_json.read_text(encoding='utf-8'))) == 3
+    capsys.readouterr()
+
+    monkeypatch.setattr('cnstats.__main__.stats', lambda *args, **kwargs: [])
+    monkeypatch.setattr(sys, 'argv', ['cn-stats', '0' * 32, '202601', '--regcode', '北京', '--format', 'csv'])
+    main()
+    assert capsys.readouterr().out.strip() == '指标名称,指标代码,地区名称,地区代码,查询日期,数值'

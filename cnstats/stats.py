@@ -2,7 +2,7 @@ import re
 import pandas as pd
 
 from .common import CNStatsError, get_db_info, query_es_data
-from .regcode import NATIONAL_CODE, normalize_regcode
+from .regcode import NATIONAL_CODE, NATIONAL_NAME, get_reg, normalize_regcode
 
 _LEGACY_ZBCODE_RE = re.compile(r'^[A-Z][0-9A-Z]{2,10}$')
 _UUID_RE = re.compile(r'^[0-9a-fA-F]{32}$')
@@ -79,6 +79,51 @@ def _format_period_code(code):
     return code
 
 
+def _resolve_das(regcode, dbcode):
+    """将单个地区、多个地区（逗号分隔或列表）或 'all' 转为 API 的 das 参数与地区映射。"""
+    if regcode is None:
+        return [{'text': NATIONAL_NAME, 'value': NATIONAL_CODE}], {}, False
+
+    if isinstance(regcode, str):
+        raw_str = regcode.strip()
+        if not raw_str:
+            return [{'text': NATIONAL_NAME, 'value': NATIONAL_CODE}], {}, False
+        if raw_str.lower() == 'all':
+            db = get_db_info(dbcode)
+            if db['code'] in ('1', '2', '3'):
+                raise CNStatsError(
+                    f'宏观数据库 "{dbcode}" 不支持 regcode="all"，请指定分省/城市/港澳台数据库（如 fsyd/csyd/gatyd）。'
+                )
+            regions = get_reg(dbcode)
+            das = [{'text': r['name'], 'value': r['full_code']} for r in regions]
+            code_to_name = {r['full_code']: r['name'] for r in regions}
+            return das, code_to_name, True
+        raw_tokens = [part.strip() for part in raw_str.split(',') if part.strip()]
+    elif isinstance(regcode, (list, tuple)):
+        raw_tokens = [str(part).strip() for part in regcode if part is not None and str(part).strip()]
+        if not raw_tokens:
+            return [{'text': NATIONAL_NAME, 'value': NATIONAL_CODE}], {}, False
+    else:
+        raw_tokens = [str(regcode).strip()]
+
+    das = []
+    code_to_name = {}
+    seen = set()
+    for token in raw_tokens:
+        full_code, reg_text = normalize_regcode(token)
+        if full_code in seen:
+            continue
+        seen.add(full_code)
+        das.append({'text': reg_text, 'value': full_code})
+        if reg_text:
+            code_to_name[full_code] = reg_text
+
+    if not das:
+        return [{'text': NATIONAL_NAME, 'value': NATIONAL_CODE}], {}, False
+    include_reg = any(d['value'] != NATIONAL_CODE for d in das)
+    return das, code_to_name, include_reg
+
+
 def stats(
     zbcode,
     datestr=None,
@@ -93,7 +138,8 @@ def stats(
     Args:
         zbcode: 叶子目录 UUID (cid)。可通过 get_tree() 或 search() 获取。
         datestr: 查询时间，如 '202601'、'202601,202603'、'202601-202606'、'2026'；为空则返回最近若干期。
-        regcode: 地区代码（6位或12位）或中文名称（如 '110000'、'北京市'、'青岛'）。
+        regcode: 地区代码（6位或12位）或中文名称（如 '110000'、'北京市'、'青岛'）；
+            也支持多个地区（如 '北京,上海' 或 ['北京', '上海']）或 'all'（当前数据库全部地区）。
         dbcode: 数据库代码，默认 'hgyd'（可选 hgyd/hgjd/hgnd/fsyd/fsjd/fsnd/csyd/csnd/gatyd/gatnd 或 1..10）。
         as_df: 为 True 时返回 pandas.DataFrame。
         indicator_ids: 可选，单个指标 UUID 或列表，仅返回该目录下指定指标。
@@ -120,9 +166,7 @@ def stats(
     else:
         ind_list = []
 
-    full_reg_code, reg_text = normalize_regcode(regcode)
-    das = [{'text': reg_text, 'value': full_reg_code}]
-    include_reg = regcode is not None and str(regcode).strip() != '' and full_reg_code != NATIONAL_CODE
+    das, code_to_name, include_reg = _resolve_das(regcode, dbcode)
 
     periods = query_es_data(
         cid=cid,
@@ -140,9 +184,9 @@ def stats(
             zb_id = item.get('_id') or ''
             val = '' if item.get('value') is None else str(item.get('value'))
             if include_reg:
-                da_code = item.get('da') or full_reg_code
+                da_code = item.get('da') or (das[0]['value'] if len(das) == 1 else '')
                 short_code = da_code[:6] if len(da_code) == 12 and da_code.endswith('000000') else da_code
-                da_name = item.get('da_name') or reg_text or short_code
+                da_name = item.get('da_name') or code_to_name.get(da_code) or short_code
                 result.append([zb_name, zb_id, da_name, short_code, period_code, val])
             else:
                 result.append([zb_name, zb_id, period_code, val])
