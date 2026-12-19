@@ -77,9 +77,9 @@ CITIES = [
 ]
 
 GAT_REGIONS = [
-    {'code': '710000', 'full_code': '710000000000', 'name': '台湾省'},
-    {'code': '810000', 'full_code': '810000000000', 'name': '香港特别行政区'},
-    {'code': '820000', 'full_code': '820000000000', 'name': '澳门特别行政区'},
+    {'code': '710000', 'full_code': '710000000000', 'name': '中国台湾'},
+    {'code': '810000', 'full_code': '810000000000', 'name': '中国香港'},
+    {'code': '820000', 'full_code': '820000000000', 'name': '中国澳门'},
 ]
 
 _GAT_FULL_CODES = {item['full_code'] for item in GAT_REGIONS}
@@ -117,14 +117,15 @@ def normalize_regcode(regcode):
                 return full_code, item['name']
         return full_code, ''
 
-    # 按中文名精确匹配，其次前缀/简称匹配（如 "北京" -> "北京市"、"青岛市" -> "青岛"）
-    stripped = raw.rstrip('省市')
+    # 按中文名精确匹配，其次前缀/简称匹配（如 "北京" -> "北京市"、"青岛市" -> "青岛"、"香港特别行政区" -> "中国香港"）
+    stripped = raw.removeprefix('中国').removesuffix('特别行政区').rstrip('省市')
     for item in _ALL_REGIONS:
         if item['name'] == raw:
             return item['full_code'], item['name']
     if stripped:
         for item in _ALL_REGIONS:
-            if item['name'].startswith(stripped) or stripped == item['name'].rstrip('省市'):
+            item_stripped = item['name'].removeprefix('中国').removesuffix('特别行政区').rstrip('省市')
+            if item['name'].startswith(stripped) or stripped == item_stripped:
                 return item['full_code'], item['name']
 
     raise CNStatsError(f'未识别的地区: "{regcode}"，可使用 cnstats --list-regcode 查看支持的地区代码。')

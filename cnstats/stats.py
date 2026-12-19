@@ -167,29 +167,54 @@ def stats(
         ind_list = []
 
     das, code_to_name, include_reg = _resolve_das(regcode, dbcode)
-
-    periods = query_es_data(
-        cid=cid,
-        indicator_ids=ind_list,
-        dts=dts,
-        das=das,
-        dbcode=dbcode,
-    )
+    is_single_period = len(dts) == 1 and '-' not in dts[0]
 
     result = []
-    for period in periods:
-        period_code = _format_period_code(period.get('code', ''))
-        for item in period.get('values') or []:
-            zb_name = (item.get('i_showname') or item.get('_name') or '').strip()
-            zb_id = item.get('_id') or ''
-            val = '' if item.get('value') is None else str(item.get('value'))
-            if include_reg:
-                da_code = item.get('da') or (das[0]['value'] if len(das) == 1 else '')
-                short_code = da_code[:6] if len(da_code) == 12 and da_code.endswith('000000') else da_code
-                da_name = item.get('da_name') or code_to_name.get(da_code) or short_code
+    if len(das) > 1 and is_single_period:
+        # 新版接口 showType='1' 仅返回第一个地区；单期多地区改用 showType='2' 一次拉取全部地区
+        groups = query_es_data(
+            cid=cid,
+            indicator_ids=ind_list,
+            dts=dts,
+            das=das,
+            dbcode=dbcode,
+            show_type='2',
+        )
+        for group in groups:
+            da_code = group.get('code') or ''
+            short_code = da_code[:6] if len(da_code) == 12 and da_code.endswith('000000') else da_code
+            group_da_name = group.get('name') or code_to_name.get(da_code) or short_code
+            for item in group.get('values') or []:
+                zb_name = (item.get('i_showname') or item.get('_name') or '').strip()
+                zb_id = item.get('_id') or ''
+                val = '' if item.get('value') is None else str(item.get('value'))
+                period_code = _format_period_code(item.get('dt') or dts[0])
+                da_name = item.get('da_name') or group_da_name
                 result.append([zb_name, zb_id, da_name, short_code, period_code, val])
-            else:
-                result.append([zb_name, zb_id, period_code, val])
+    else:
+        # 多期/区间/默认最近若干期时，showType='2' 仅返回单期；按地区逐个请求并复用 Session
+        das_batches = [[da] for da in das] if len(das) > 1 else [das]
+        for batch in das_batches:
+            periods = query_es_data(
+                cid=cid,
+                indicator_ids=ind_list,
+                dts=dts,
+                das=batch,
+                dbcode=dbcode,
+            )
+            for period in periods:
+                period_code = _format_period_code(period.get('code', ''))
+                for item in period.get('values') or []:
+                    zb_name = (item.get('i_showname') or item.get('_name') or '').strip()
+                    zb_id = item.get('_id') or ''
+                    val = '' if item.get('value') is None else str(item.get('value'))
+                    if include_reg:
+                        da_code = item.get('da') or batch[0]['value']
+                        short_code = da_code[:6] if len(da_code) == 12 and da_code.endswith('000000') else da_code
+                        da_name = item.get('da_name') or code_to_name.get(da_code) or short_code
+                        result.append([zb_name, zb_id, da_name, short_code, period_code, val])
+                    else:
+                        result.append([zb_name, zb_id, period_code, val])
 
     if as_df:
         if include_reg:

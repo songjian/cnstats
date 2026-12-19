@@ -172,9 +172,10 @@ def test_get_reg_gat_and_normalize_gat():
     for db in ('gatyd', 'gatnd', '9', '10'):
         regs = get_reg(db)
         assert [r['code'] for r in regs] == ['710000', '810000', '820000']
-    assert normalize_regcode('香港') == ('810000000000', '香港特别行政区')
-    assert normalize_regcode('澳门特别行政区') == ('820000000000', '澳门特别行政区')
-    assert normalize_regcode('台湾省') == ('710000000000', '台湾省')
+    assert normalize_regcode('香港') == ('810000000000', '中国香港')
+    assert normalize_regcode('中国香港') == ('810000000000', '中国香港')
+    assert normalize_regcode('澳门特别行政区') == ('820000000000', '中国澳门')
+    assert normalize_regcode('台湾省') == ('710000000000', '中国台湾')
     assert _resolve_dbcode(None, '香港') == 'gatyd'
     assert _resolve_dbcode(None, 'all') == 'fsyd'
     assert _resolve_dbcode(None, '北京,上海') == 'fsyd'
@@ -191,16 +192,26 @@ def test_stats_multi_region_and_all(monkeypatch):
     import importlib
 
     stats_mod = importlib.import_module('cnstats.stats')
-    captured = {}
+    calls = []
 
-    def fake_query_es_data(cid, indicator_ids=None, dts=None, das=None, dbcode='hgyd', **kwargs):
-        captured['das'] = das
+    def fake_query_es_data(cid, indicator_ids=None, dts=None, das=None, dbcode='hgyd', show_type='1', **kwargs):
+        calls.append({'das': das, 'dts': dts, 'show_type': show_type})
+        if show_type == '2':
+            return [
+                {
+                    'code': d['value'],
+                    'name': d['text'],
+                    'values': [
+                        {'i_showname': 'CPI', '_id': 'id1', 'dt': dts[0], 'value': 100.1}
+                    ],
+                }
+                for d in das
+            ]
         return [
             {
                 'code': '202601MM',
                 'values': [
-                    {'i_showname': 'CPI', '_id': 'id1', 'da': d['value'], 'value': 100.1}
-                    for d in das
+                    {'i_showname': 'CPI', '_id': 'id1', 'da': das[0]['value'], 'value': 100.1}
                 ],
             }
         ]
@@ -208,16 +219,25 @@ def test_stats_multi_region_and_all(monkeypatch):
     monkeypatch.setattr(stats_mod, 'query_es_data', fake_query_es_data)
 
     rows = stats('0' * 32, '202601', regcode='北京,上海,北京', dbcode='fsyd')
-    assert [d['value'] for d in captured['das']] == ['110000000000', '310000000000']
+    assert calls[-1]['show_type'] == '2'
+    assert [d['value'] for d in calls[-1]['das']] == ['110000000000', '310000000000']
     assert [r[2] for r in rows] == ['北京', '上海']
     assert [r[3] for r in rows] == ['110000', '310000']
 
     rows_list = stats('0' * 32, '202601', regcode=['青岛', '济南'], dbcode='csyd')
+    assert calls[-1]['show_type'] == '2'
     assert [r[2] for r in rows_list] == ['青岛', '济南']
 
-    rows_all = stats('0' * 32, '202601', regcode='all', dbcode='gatyd')
-    assert len(captured['das']) == 3
+    rows_all = stats('0' * 32, '2023', regcode='all', dbcode='gatnd')
+    assert calls[-1]['show_type'] == '2'
+    assert len(calls[-1]['das']) == 3
     assert len(rows_all) == 3
+
+    calls.clear()
+    rows_range = stats('0' * 32, '202601-202602', regcode=['北京', '上海'], dbcode='fsyd')
+    assert len(calls) == 2
+    assert all(c['show_type'] == '1' for c in calls)
+    assert [r[2] for r in rows_range] == ['北京', '上海']
 
 
 def test_query_tree_without_home_directory(monkeypatch):

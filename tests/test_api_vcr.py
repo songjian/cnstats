@@ -11,6 +11,8 @@ CPI_PROV_IND = '02d75ee002764e2ea53f263e52109e8f'
 CPI_CITY_CID = '3b43f584bb8e4f3baa8aeeb75fe5705c'
 CPI_CITY_IND = '774ec7717f9c4108bef8bff32cafe018'
 GDP_QUARTER_CID = '28d936104e304aa191e338eb82b6dc09'
+GAT_POP_CID = 'ae4ef8d257994cdd97ddb65c0d5b7892'
+GAT_POP_IND = 'fc79504ae41d4b1e9eecf8b24bc0cab1'
 
 
 @pytest.mark.vcr
@@ -80,3 +82,62 @@ def test_stats_as_df():
 def test_legacy_code_gives_helpful_error():
     with pytest.raises(CNStatsError, match='旧版 easyquery.htm'):
         stats('A0D01', '202601')
+
+
+@pytest.mark.vcr
+def test_stats_gatnd_all_regions():
+    result = stats(GAT_POP_CID, '2023', regcode='all', dbcode='gatnd', indicator_ids=GAT_POP_IND)
+    assert len(result) == 3
+    by_code = {row[3]: row for row in result}
+    assert set(by_code.keys()) == {'710000', '810000', '820000'}
+    assert by_code['810000'][2] == '中国香港'
+    assert by_code['820000'][2] == '中国澳门'
+    assert by_code['710000'][2] == '中国台湾'
+    assert by_code['810000'][4] == '2023'
+    assert by_code['810000'][5] != ''
+
+
+@pytest.mark.vcr
+def test_stats_fsyd_multi_region():
+    result = stats(
+        CPI_PROV_CID,
+        '202601',
+        regcode=['北京', '上海'],
+        dbcode='fsyd',
+        indicator_ids=CPI_PROV_IND,
+    )
+    assert len(result) == 2
+    assert {row[3] for row in result} == {'110000', '310000'}
+    assert all(row[4] == '202601' for row in result)
+
+
+@pytest.mark.vcr
+def test_stats_fsyd_all_31_provinces():
+    result = stats(
+        CPI_PROV_CID,
+        '202601',
+        regcode='all',
+        dbcode='fsyd',
+        indicator_ids=CPI_PROV_IND,
+    )
+    assert len(result) == 31
+    assert len({row[3] for row in result}) == 31
+    assert all(row[4] == '202601' for row in result)
+
+
+@pytest.mark.vcr
+def test_stats_fsyd_multi_region_range():
+    result = stats(
+        CPI_PROV_CID,
+        '202601-202602',
+        regcode=['北京', '上海'],
+        dbcode='fsyd',
+        indicator_ids=CPI_PROV_IND,
+    )
+    assert len(result) == 4
+    assert {(row[3], row[4]) for row in result} == {
+        ('110000', '202601'),
+        ('110000', '202602'),
+        ('310000', '202601'),
+        ('310000', '202602'),
+    }

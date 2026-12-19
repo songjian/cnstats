@@ -1,0 +1,53 @@
+interactions:
+- request:
+    body: '{"cid": "ae4ef8d257994cdd97ddb65c0d5b7892", "indicatorIds": ["fc79504ae41d4b1e9eecf8b24bc0cab1"],
+      "daCatalogId": "", "das": [{"text": "\u4e2d\u56fd\u53f0\u6e7e", "value": "710000000000"},
+      {"text": "\u4e2d\u56fd\u9999\u6e2f", "value": "810000000000"}, {"text": "\u4e2d\u56fd\u6fb3\u95e8",
+      "value": "820000000000"}], "showType": "2", "dts": ["2023YY"], "rootId": "df5df037aa03435888766cde0aa303dd"}'
+    headers:
+      Accept:
+      - '*/*'
+      Accept-Encoding:
+      - gzip, deflate
+      Connection:
+      - keep-alive
+      Content-Length:
+      - '396'
+      Content-Type:
+      - application/json
+      Referer:
+      - https://data.stats.gov.cn/dg/website/page.html
+      User-Agent:
+      - Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like
+        Gecko) Chrome/120.0.0.0 Safari/537.36
+      X-Requested-With:
+      - XMLHttpRequest
+    method: POST
+    uri: https://data.stats.gov.cn/dg/website/publicrelease/web/external/stream/esData
+  response:
+    body:
+      string: "{\"data\":[{\"code\":\"710000000000\",\"name\":\"\u4E2D\u56FD\u53F0\u6E7E\",\"values\":[{\"i_showname\":\"\u5E74\u4E2D\u4EBA\u53E3
+        (\u4EBA) \",\"num_accuracy_text\":\"0\",\"_name\":\"\u5E74\u4E2D\u4EBA\u53E3\",\"is_economy_chart_show_text\":\"\u662F\",\"ek\":\"3a2c1dd27ed14d7595d3b85c0ce9a6d5\",\"dp\":\"1\",\"type\":\"indicator\",\"is_economy_chart_show_value\":\"1\",\"ds_order\":1,\"du\":\"3d61da60006843d69a0e39214557d3a2\",\"catalogid\":\"ae4ef8d257994cdd97ddb65c0d5b7892\",\"chart_style_text\":\"\u6298\u7EBF\u56FE\",\"_id\":\"fc79504ae41d4b1e9eecf8b24bc0cab1\",\"num_accuracy_value\":\"0\",\"chart_style_value\":\"2\",\"du_name\":\"\u4EBA\",\"order\":1,\"value\":\"\",\"dt\":\"2023YY\",\"dt_name\":\"2023\u5E74\"}]},{\"code\":\"810000000000\",\"name\":\"\u4E2D\u56FD\u9999\u6E2F\",\"values\":[{\"i_showname\":\"\u5E74\u4E2D\u4EBA\u53E3
+        (\u4EBA) \",\"num_accuracy_text\":\"0\",\"_name\":\"\u5E74\u4E2D\u4EBA\u53E3\",\"is_economy_chart_show_text\":\"\u662F\",\"ek\":\"3a2c1dd27ed14d7595d3b85c0ce9a6d5\",\"dp\":\"1\",\"type\":\"indicator\",\"is_economy_chart_show_value\":\"1\",\"ds_order\":1,\"du\":\"3d61da60006843d69a0e39214557d3a2\",\"catalogid\":\"ae4ef8d257994cdd97ddb65c0d5b7892\",\"chart_style_text\":\"\u6298\u7EBF\u56FE\",\"_id\":\"fc79504ae41d4b1e9eecf8b24bc0cab1\",\"num_accuracy_value\":\"0\",\"chart_style_value\":\"2\",\"du_name\":\"\u4EBA\",\"order\":1,\"value\":\"7536000\",\"dt\":\"2023YY\",\"dt_name\":\"2023\u5E74\"}]},{\"code\":\"820000000000\",\"name\":\"\u4E2D\u56FD\u6FB3\u95E8\",\"values\":[{\"i_showname\":\"\u5E74\u4E2D\u4EBA\u53E3
+        (\u4EBA) \",\"num_accuracy_text\":\"0\",\"_name\":\"\u5E74\u4E2D\u4EBA\u53E3\",\"is_economy_chart_show_text\":\"\u662F\",\"ek\":\"3a2c1dd27ed14d7595d3b85c0ce9a6d5\",\"dp\":\"1\",\"type\":\"indicator\",\"is_economy_chart_show_value\":\"1\",\"ds_order\":1,\"du\":\"3d61da60006843d69a0e39214557d3a2\",\"catalogid\":\"ae4ef8d257994cdd97ddb65c0d5b7892\",\"chart_style_text\":\"\u6298\u7EBF\u56FE\",\"_id\":\"fc79504ae41d4b1e9eecf8b24bc0cab1\",\"num_accuracy_value\":\"0\",\"chart_style_value\":\"2\",\"du_name\":\"\u4EBA\",\"order\":1,\"value\":\"679000\",\"dt\":\"2023YY\",\"dt_name\":\"2023\u5E74\"}]}],\"success\":true,\"state\":20000,\"message\":\"\u6210\u529F\"}"
+    headers:
+      Connection:
+      - keep-alive
+      Content-Encoding:
+      - gzip
+      Content-Type:
+      - application/json;charset=UTF-8
+      Date:
+      - Sat, 19 Dec 2026 11:39:04 GMT
+      Set-Cookie:
+      - JSESSIONID=AFCBB2325C7B54E09D2E5D20E06A1FF7; Path=/; HttpOnly
+      Transfer-Encoding:
+      - chunked
+      Vary:
+      - Accept-Encoding
+      WZWS-RAY:
+      - 1129-1797709144.094-waf05lft-waf04lft
+    status:
+      code: 200
+      message: OK
+version: 1
