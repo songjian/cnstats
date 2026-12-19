@@ -19,11 +19,17 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 
+[project.optional-dependencies]
+mcp = [
+    "mcp>=1.2.0,<2",
+]
+
 [project.urls]
 Homepage = "https://github.com/songjian/cnstats"
 
 [project.scripts]
 cnstats = "cnstats.__main__:main"
+cnstats-mcp = "cnstats.mcp_server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["cnstats"]

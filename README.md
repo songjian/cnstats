@@ -138,6 +138,32 @@ cnstats 82130c6621a745cda3d64b090e733383 202601 --format json
 +---------------------------------+----------------------------------+----------+----------+----------+-------+
 ```
 
+## AI Agent / MCP 使用
+
+`cn-stats` 提供可选的只读 MCP Server，方便 Claude Desktop、Cursor、Codex、Antigravity 等客户端直接查询国家统计局数据（不影响默认安装包体积）：
+
+```bash
+# 安装可选 MCP 依赖
+pip install "cn-stats[mcp]"
+# 或使用 uvx 直接启动
+uvx --from "cn-stats[mcp]" cnstats-mcp
+```
+
+MCP 客户端配置示例：
+
+```json
+{
+  "mcpServers": {
+    "cnstats": {
+      "command": "uvx",
+      "args": ["--from", "cn-stats[mcp]", "cnstats-mcp"]
+    }
+  }
+}
+```
+
+内置 5 个只读工具：`search_catalog`、`get_tree`、`get_indicators`、`list_regions`、`query_stats`。
+
 ## 数据库代码 (`--dbcode`)
 
 | 代码 | 对应新版编号 | 说明 | 日期格式示例 |
