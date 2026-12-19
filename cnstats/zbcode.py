@@ -1,7 +1,13 @@
 from .common import get_db_info, query_indicators, query_tree
 
 
-def get_tree(id=None, dbcode='hgyd', depth=1, print_tree=True):
+def _fetch_tree(pid, dbcode, use_cache=True):
+    if use_cache:
+        return query_tree(pid=pid, dbcode=dbcode)
+    return query_tree(pid=pid, dbcode=dbcode, use_cache=False)
+
+
+def get_tree(id=None, dbcode='hgyd', depth=1, print_tree=True, use_cache=True):
     """查看指定数据库或父目录 ID 下的目录树（默认展开 1 层，depth=None 为递归全部）。"""
     db = get_db_info(dbcode)
     pid = db['root_id'] if (id is None or id == '' or id == 'zb') else id
@@ -9,7 +15,7 @@ def get_tree(id=None, dbcode='hgyd', depth=1, print_tree=True):
     collected = []
 
     def _walk(current_pid, level):
-        nodes = query_tree(pid=current_pid, dbcode=dbcode)
+        nodes = _fetch_tree(current_pid, dbcode, use_cache=use_cache)
         for node in nodes:
             node_id = node.get('_id', '')
             node_name = (node.get('name') or '').strip()
@@ -53,7 +59,7 @@ def get_indicators(cid, name='', print_list=False):
     return results
 
 
-def search(keyword, dbcode='hgyd', max_depth=3, print_results=False):
+def search(keyword, dbcode='hgyd', max_depth=3, print_results=False, use_cache=True):
     """按关键词搜索指定数据库下的目录（命中父目录时自动展开到叶子目录以便直接查询）。"""
     if not keyword or not str(keyword).strip():
         return []
@@ -63,7 +69,7 @@ def search(keyword, dbcode='hgyd', max_depth=3, print_results=False):
     seen = set()
 
     def _collect_leaves(pid, path_parts):
-        for node in query_tree(pid=pid, dbcode=dbcode):
+        for node in _fetch_tree(pid, dbcode, use_cache=use_cache):
             node_id = node.get('_id', '')
             node_name = (node.get('name') or '').strip()
             cur_path = path_parts + [node_name]
@@ -80,7 +86,7 @@ def search(keyword, dbcode='hgyd', max_depth=3, print_results=False):
                 _collect_leaves(node_id, cur_path)
 
     def _walk(pid, level, path_parts):
-        for node in query_tree(pid=pid, dbcode=dbcode):
+        for node in _fetch_tree(pid, dbcode, use_cache=use_cache):
             node_id = node.get('_id', '')
             node_name = (node.get('name') or '').strip()
             cur_path = path_parts + [node_name]

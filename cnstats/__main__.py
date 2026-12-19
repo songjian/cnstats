@@ -23,6 +23,7 @@ def main():
     parser = argparse.ArgumentParser(prog='cn-stats', description='获取中国国家统计局网站数据Python包')
     parser.add_argument('--tree', action='store_true', help='列出指标目录树，支持在后面添加 [cid] 查看下级目录')
     parser.add_argument('--depth', type=int, default=1, help='配合 --tree 使用，展开层级（默认 1，设为 0 表示展开全部）')
+    parser.add_argument('--no-cache', action='store_true', help='不使用本地目录树缓存，强制从接口重新拉取')
     parser.add_argument('--search', metavar='KEYWORD', help='按关键词搜索指标目录并返回可查询的目录 ID')
     parser.add_argument('--indicators', metavar='CID', help='列出指定叶子目录 ID 下的所有指标 UUID')
     parser.add_argument('--indicator', metavar='ID', help='仅查询指定指标 UUID（多个用英文逗号分隔）')
@@ -42,9 +43,14 @@ def main():
     try:
         if args.tree:
             depth = None if args.depth <= 0 else args.depth
-            get_tree(args.zbcode, dbcode=args.dbcode or 'hgyd', depth=depth)
+            get_tree(args.zbcode, dbcode=args.dbcode or 'hgyd', depth=depth, use_cache=not args.no_cache)
         elif args.search:
-            results = search(args.search, dbcode=args.dbcode or 'hgyd', print_results=False)
+            results = search(
+                args.search,
+                dbcode=args.dbcode or 'hgyd',
+                print_results=False,
+                use_cache=not args.no_cache,
+            )
             if not results:
                 print('未找到匹配的目录。')
             else:

@@ -1,6 +1,19 @@
+import json
+import os
+from pathlib import Path
+import tempfile
+import threading
+import time
+
 import requests
 
 API_BASE_URL = 'https://data.stats.gov.cn/dg/website/publicrelease/web/external'
+DEFAULT_TREE_CACHE_TTL = 7 * 24 * 3600
+
+_sessions_lock = threading.Lock()
+_sessions = {}
+_cache_lock = threading.Lock()
+_tree_cache_mem = {}
 
 DEFAULT_HEADERS = {
     'Referer': 'https://data.stats.gov.cn/dg/website/page.html',
@@ -43,6 +56,114 @@ def get_db_info(dbcode='hgyd'):
     raise CNStatsError(f'不支持的数据库代码 "{dbcode}"，可选值: {supported}')
 
 
+def _session_key(trust_env, verify):
+    verify_key = verify if isinstance(verify, bool) else str(verify)
+    return (bool(trust_env), verify_key)
+
+
+def get_session(trust_env=False, verify=True):
+    """获取可复用的 requests.Session，按 trust_env 与 TLS verify 策略隔离连接池。"""
+    key = _session_key(trust_env, verify)
+    with _sessions_lock:
+        session = _sessions.get(key)
+        if session is None:
+            session = requests.Session()
+            session.trust_env = bool(trust_env)
+            _sessions[key] = session
+        return session
+
+
+def close_sessions():
+    """关闭并清空所有复用的 requests.Session。"""
+    with _sessions_lock:
+        sessions = list(_sessions.values())
+        _sessions.clear()
+    for session in sessions:
+        session.close()
+
+
+def get_cache_dir():
+    """返回本地缓存目录路径。"""
+    xdg_cache = os.environ.get('XDG_CACHE_HOME')
+    base = Path(xdg_cache) if xdg_cache else Path.home() / '.cache'
+    return base / 'cnstats'
+
+
+def _tree_cache_path(db_num_code):
+    return get_cache_dir() / f'tree_{db_num_code}.json'
+
+
+def _load_tree_cache(path):
+    cache_key = str(path)
+    try:
+        st = path.stat()
+        sig = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        _tree_cache_mem.pop(cache_key, None)
+        return {'nodes': {}}
+
+    cached = _tree_cache_mem.get(cache_key)
+    if cached is not None and cached[0] == sig:
+        return cached[1]
+
+    try:
+        with path.open('r', encoding='utf-8') as f:
+            payload = json.load(f)
+        if isinstance(payload, dict) and isinstance(payload.get('nodes'), dict):
+            _tree_cache_mem[cache_key] = (sig, payload)
+            return payload
+    except (OSError, ValueError):
+        pass
+    _tree_cache_mem.pop(cache_key, None)
+    return {'nodes': {}}
+
+
+def _save_tree_cache(path, payload):
+    tmp_path = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode='w',
+            encoding='utf-8',
+            dir=path.parent,
+            prefix=f'{path.name}.',
+            suffix='.tmp',
+            delete=False,
+        ) as f:
+            tmp_path = f.name
+            json.dump(payload, f, ensure_ascii=False)
+        os.replace(tmp_path, path)
+        try:
+            st = path.stat()
+            _tree_cache_mem[str(path)] = ((st.st_mtime_ns, st.st_size), payload)
+        except OSError:
+            _tree_cache_mem.pop(str(path), None)
+    except OSError:
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
+def clear_tree_cache(dbcode=None):
+    """清除目录树本地缓存。指定 dbcode 时仅清除该库缓存，否则清除全部。"""
+    cache_dir = get_cache_dir()
+    with _cache_lock:
+        if dbcode is not None:
+            db = get_db_info(dbcode)
+            targets = [_tree_cache_path(db['code'])]
+        else:
+            targets = list(cache_dir.glob('tree_*.json')) if cache_dir.exists() else []
+            _tree_cache_mem.clear()
+        for path in targets:
+            _tree_cache_mem.pop(str(path), None)
+            try:
+                path.unlink()
+            except OSError:
+                pass
+
+
 def _response_snippet(text, limit=200):
     cleaned = ' '.join((text or '').split())
     if len(cleaned) > limit:
@@ -60,20 +181,19 @@ def request_json(
     trust_env=False,
 ):
     url = f'{API_BASE_URL}/{endpoint.lstrip("/")}'
-    with requests.Session() as session:
-        session.trust_env = trust_env
-        try:
-            r = session.request(
-                method=method,
-                url=url,
-                params=params,
-                json=json_body,
-                headers=DEFAULT_HEADERS,
-                verify=verify,
-                timeout=timeout,
-            )
-        except requests.RequestException as exc:
-            raise CNStatsError(f'请求国家统计局接口失败: {exc}') from exc
+    session = get_session(trust_env=trust_env, verify=verify)
+    try:
+        r = session.request(
+            method=method,
+            url=url,
+            params=params,
+            json=json_body,
+            headers=DEFAULT_HEADERS,
+            verify=verify,
+            timeout=timeout,
+        )
+    except requests.RequestException as exc:
+        raise CNStatsError(f'请求国家统计局接口失败: {exc}') from exc
 
     snippet = _response_snippet(r.text)
     if r.status_code == 403:
@@ -105,18 +225,60 @@ def request_json(
     return payload
 
 
-def query_tree(pid='', dbcode='hgyd', timeout=15, verify=True, trust_env=False):
-    """查询指定父节点下的子目录列表。"""
+def query_tree(
+    pid='',
+    dbcode='hgyd',
+    timeout=15,
+    verify=True,
+    trust_env=False,
+    use_cache=True,
+    cache_ttl=DEFAULT_TREE_CACHE_TTL,
+):
+    """查询指定父节点下的子目录列表（默认启用本地缓存）。"""
     db = get_db_info(dbcode)
+    norm_pid = pid or ''
+    cache_path = _tree_cache_path(db['code'])
+    should_write_cache = (verify is not False) and cache_ttl is not None and cache_ttl > 0
+    should_read_cache = bool(use_cache) and should_write_cache
+
+    if should_read_cache:
+        with _cache_lock:
+            cache_data = _load_tree_cache(cache_path)
+            entry = cache_data['nodes'].get(norm_pid)
+        if isinstance(entry, dict):
+            ts = entry.get('ts')
+            data = entry.get('data')
+            if (
+                isinstance(ts, (int, float))
+                and isinstance(data, list)
+                and (time.time() - ts) < cache_ttl
+            ):
+                return data
+
     payload = request_json(
         'GET',
         'new/queryIndexTreeAsync',
-        params={'pid': pid or '', 'code': db['code']},
+        params={'pid': norm_pid, 'code': db['code']},
         timeout=timeout,
         verify=verify,
         trust_env=trust_env,
     )
-    return payload.get('data') or []
+    data = payload.get('data') or []
+
+    if should_write_cache and isinstance(data, list):
+        with _cache_lock:
+            cache_data = _load_tree_cache(cache_path)
+            if data:
+                cache_data['nodes'][norm_pid] = {
+                    'ts': time.time(),
+                    'data': data,
+                }
+                _save_tree_cache(cache_path, cache_data)
+            elif norm_pid in cache_data['nodes']:
+                del cache_data['nodes'][norm_pid]
+                _save_tree_cache(cache_path, cache_data)
+
+    return data
 
 
 def query_indicators(cid, name='', dt='', timeout=15, verify=True, trust_env=False):
